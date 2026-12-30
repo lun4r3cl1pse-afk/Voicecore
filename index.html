@@ -1,1 +1,243 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080808">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="VOICECORE">
+<title>VOICECORE</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;
+ background:radial-gradient(ellipse at top,#350c17,#080808 65%);
+ color:#fff;
+ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+ min-height:100vh;
+ padding:env(safe-area-inset-top) 18px env(safe-area-inset-bottom);
+}
+header{
+ display:flex;justify-content:space-between;
+ align-items:center;padding:20px 0;
+ border-bottom:1px solid #51202a;
+}
+.logo{font-weight:900;letter-spacing:3px;color:#ff304b;font-size:22px}
+.status{font-size:10px;color:#ff6578}
+main{max-width:520px;margin:45px auto}
+h1{color:#ff304b;letter-spacing:3px;font-size:27px}
+.subtitle{color:#999;font-size:13px}
+.panel{
+ background:#130e10;border:1px solid #75202e;
+ border-radius:18px;padding:23px;margin-top:25px;
+ box-shadow:0 0 30px #ff183018;
+}
+.visualizer{
+ height:115px;display:flex;align-items:center;
+ justify-content:center;gap:5px;margin:25px 0;
+}
+.bar{
+ width:6px;height:5px;border-radius:8px;
+ background:linear-gradient(#ff8794,#e3183c);
+ transition:height .08s;
+}
+.meter{display:flex;justify-content:space-between;color:#aaa;font-size:12px}
+button{
+ width:100%;padding:16px;margin-top:13px;
+ border:1px solid #ff304b;border-radius:10px;
+ background:#a5102a;color:white;font-weight:800;
+ font-size:13px;letter-spacing:1px;
+}
+button.secondary{background:#211317}
+button:disabled{opacity:.4}
+.notice{
+ margin-top:22px;padding:13px;border-radius:9px;
+ background:#1c1215;color:#aaa;font-size:11px;line-height:1.6;
+}
+footer{text-align:center;color:#666;font-size:10px;margin-top:35px}
+</style>
+</head>
+
+<body>
+<header>
+ <div class="logo">VOICECORE</div>
+ <div class="status" id="status">● SYSTEM READY</div>
+</header>
+
+<main>
+ <h1>VOICE CONTROL</h1>
+ <p class="subtitle">LOCAL AUDIO COMPANION / MOBILE EDITION</p>
+
+ <section class="panel">
+  <div style="text-align:center;color:#ff5267;font-size:11px;letter-spacing:2px">
+   AUDIO MONITORING
+  </div>
+
+  <div class="visualizer" id="visualizer"></div>
+
+  <div class="meter">
+   <span>MICROPHONE INPUT</span>
+   <strong id="level">0%</strong>
+  </div>
+
+  <button id="start">START MICROPHONE</button>
+  <button class="secondary" id="mute" disabled>MUTE</button>
+  <button class="secondary" id="stop" disabled>STOP</button>
+
+  <div class="notice" id="message" aria-live="polite">
+   System ready. Microphone access begins only when you press START.
+  </div>
+ </section>
+
+ <section class="panel">
+  <h3 style="color:#ff5267">SYSTEM INFORMATION</h3>
+  <p class="subtitle">Platform: iOS Safari</p>
+  <p class="subtitle">Processing: Local audio visualization</p>
+  <p class="subtitle">Network audio transmission: None</p>
+  <p class="subtitle">Version: 1.0 MOBILE</p>
+ </section>
+
+ <footer>VOICECORE // CART3R.JAILBREAK</footer>
+</main>
+
+<script>
+const visualizer=document.getElementById('visualizer');
+const status=document.getElementById('status');
+const level=document.getElementById('level');
+const message=document.getElementById('message');
+const startButton=document.getElementById('start');
+const muteButton=document.getElementById('mute');
+const stopButton=document.getElementById('stop');
+
+for(let i=0;i<32;i++){
+ const bar=document.createElement('div');
+ bar.className='bar';
+ visualizer.appendChild(bar);
+}
+
+const bars=[...document.querySelectorAll('.bar')];
+
+let stream=null;
+let context=null;
+let analyser=null;
+let data=null;
+let frame=null;
+let muted=false;
+
+function updateButtons(active){
+ startButton.disabled=active;
+ muteButton.disabled=!active;
+ stopButton.disabled=!active;
+}
+
+function stopAudio(){
+ if(frame)cancelAnimationFrame(frame);
+
+ if(stream){
+  stream.getTracks().forEach(track=>track.stop());
+ }
+
+ if(context){
+  context.close().catch(()=>{});
+ }
+
+ stream=null;
+ context=null;
+ analyser=null;
+ data=null;
+ muted=false;
+
+ level.textContent='0%';
+ bars.forEach(bar=>bar.style.height='5px');
+
+ muteButton.textContent='MUTE';
+ updateButtons(false);
+
+ status.textContent='● SYSTEM READY';
+ message.textContent='Microphone stopped. Audio tracks released.';
+}
+
+function visualize(){
+ if(!analyser)return;
+
+ analyser.getByteTimeDomainData(data);
+
+ let sum=0;
+ for(const value of data){
+  const sample=(value-128)/128;
+  sum+=sample*sample;
+ }
+
+ const rms=Math.sqrt(sum/data.length);
+ const percent=Math.min(100,Math.round(rms*250));
+
+ level.textContent=muted?'MUTED':percent+'%';
+
+ bars.forEach((bar,index)=>{
+  const sample=data[index*4]||128;
+  const height=muted?5:Math.max(5,Math.abs(sample-128)*1.4);
+  bar.style.height=height+'px';
+ });
+
+ frame=requestAnimationFrame(visualize);
+}
+
+startButton.addEventListener('click',async()=>{
+ try{
+  message.textContent='Requesting microphone permission...';
+
+  stream=await navigator.mediaDevices.getUserMedia({
+   audio:{
+    echoCancellation:true,
+    noiseSuppression:true,
+    autoGainControl:true
+   },
+   video:false
+  });
+
+  context=new AudioContext();
+  analyser=context.createAnalyser();
+  analyser.fftSize=256;
+
+  const source=context.createMediaStreamSource(stream);
+  source.connect(analyser);
+
+  data=new Uint8Array(analyser.fftSize);
+
+  if(context.state==='suspended')await context.resume();
+
+  updateButtons(true);
+  status.textContent='● MICROPHONE ACTIVE';
+  message.textContent='Microphone active. Audio is monitored locally.';
+  visualize();
+
+ }catch(error){
+  stopAudio();
+  status.textContent='● ACCESS ERROR';
+  message.textContent='Microphone unavailable: '+error.message;
+ }
+});
+
+muteButton.addEventListener('click',()=>{
+ if(!stream)return;
+
+ muted=!muted;
+ stream.getAudioTracks().forEach(track=>{
+  track.enabled=!muted;
+ });
+
+ muteButton.textContent=muted?'UNMUTE':'MUTE';
+ message.textContent=muted?'Microphone muted.':'Microphone unmuted.';
+});
+
+stopButton.addEventListener('click',stopAudio);
+
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden&&stream)stopAudio();
+});
+</script>
+</body>
+</html>
