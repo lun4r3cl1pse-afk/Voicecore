@@ -1,0 +1,2 @@
+# Voicecore
+Voice bypass
